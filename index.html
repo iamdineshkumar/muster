@@ -1,0 +1,1417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance Tracker - Monthly Report</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar { height: 8px; width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .modal { transition: opacity 0.25s ease; }
+        body.modal-active { overflow: hidden; }
+        .hidden-view { display: none !important; }
+        .tab-button.active { @apply bg-indigo-600 text-white; }
+        .tab-button { @apply px-4 py-2 rounded-lg text-sm font-medium transition-colors; }
+        .stat-card { @apply bg-gradient-to-br from-white to-slate-50 rounded-xl p-4 border border-slate-200 shadow-sm; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans selection:bg-indigo-100 selection:text-indigo-800">
+
+    <!-- HIDDEN FILE INPUT -->
+    <input type="file" id="importFileInput" accept=".md,.txt" class="hidden" onchange="handleFileImport(event)">
+
+    <!-- VIEW 1: LANDING -->
+    <div id="landingView" class="min-h-screen flex flex-col items-center justify-center p-4">
+        <div class="text-center mb-10">
+            <div class="inline-flex items-center justify-center w-20 h-20 bg-indigo-600 text-white rounded-2xl mb-6 shadow-xl shadow-indigo-200">
+                <i class="ph ph-calendar-check text-5xl"></i>
+            </div>
+            <h1 class="text-4xl font-bold text-slate-900 tracking-tight mb-2">Attendance Tracker</h1>
+            <p class="text-slate-500 text-lg">Monthly Attendance & Leave Management</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-4xl">
+            <button onclick="startNewMonth()" class="group relative bg-white p-6 rounded-2xl shadow-sm border border-slate-200 hover:border-emerald-500 hover:shadow-md transition-all text-left flex flex-col h-full">
+                <div class="mb-4 bg-emerald-50 w-12 h-12 rounded-xl flex items-center justify-center text-emerald-600 group-hover:scale-110 transition-transform">
+                    <i class="ph ph-plus-circle text-2xl"></i>
+                </div>
+                <h3 class="text-xl font-bold text-slate-900 mb-2">New Month</h3>
+                <p class="text-slate-500 text-sm flex-grow">Start tracking attendance for a new month.</p>
+            </button>
+
+            <button onclick="document.getElementById('importFileInput').click()" class="group relative bg-white p-6 rounded-2xl shadow-sm border border-slate-200 hover:border-indigo-500 hover:shadow-md transition-all text-left flex flex-col h-full">
+                <div class="mb-4 bg-indigo-50 w-12 h-12 rounded-xl flex items-center justify-center text-indigo-600 group-hover:scale-110 transition-transform">
+                    <i class="ph ph-upload-simple text-2xl"></i>
+                </div>
+                <h3 class="text-xl font-bold text-slate-900 mb-2">Import Report</h3>
+                <p class="text-slate-500 text-sm flex-grow">Continue from a previous month's report.</p>
+            </button>
+        </div>
+        
+        <p class="mt-8 text-xs text-slate-400">All data is processed locally in your browser.</p>
+    </div>
+
+    <!-- VIEW 2: MAIN DASHBOARD -->
+    <div id="dashboardView" class="hidden-view min-h-screen pb-20">
+        
+        <!-- HEADER -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+                <div class="flex items-center gap-3 cursor-pointer" onclick="confirmExit()">
+                    <div class="bg-indigo-600 text-white p-2 rounded-lg">
+                        <i class="ph ph-calendar-check text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold text-slate-900 tracking-tight">Attendance Tracker</h1>
+                        <p class="text-xs text-slate-500 font-medium" id="headerSubtitle">Monthly Report</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center gap-2">
+                    <button onclick="toggleSettingsModal()" class="flex items-center gap-2 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-lg text-sm font-medium transition-colors border border-slate-300">
+                        <i class="ph ph-users"></i> Team Setup
+                    </button>
+                    <button onclick="downloadReport()" class="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition-colors shadow-lg shadow-indigo-200">
+                        <i class="ph ph-download-simple"></i> Export Report
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+
+            <!-- MONTH & WEEK SELECTOR -->
+            <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Month & Year</label>
+                        <input type="month" id="monthYearInput" onchange="updateMonthYear()" class="w-full text-sm font-medium text-slate-900 border border-slate-200 rounded px-3 py-2 focus:border-indigo-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Current Week</label>
+                        <select id="weekSelect" onchange="changeWeek()" class="w-full text-sm font-medium text-slate-900 border border-slate-200 rounded px-3 py-2 focus:border-indigo-500 focus:outline-none bg-white">
+                            <!-- Populated by JS -->
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Week Date Range</label>
+                        <div class="text-sm font-medium text-slate-900 px-3 py-2 bg-slate-50 rounded border border-slate-200" id="weekDateRange">-</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW TABS -->
+            <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="border-b border-slate-200 bg-slate-50 px-4 py-3 flex gap-2 overflow-x-auto custom-scrollbar">
+                    <button class="tab-button active" onclick="switchTab('entry')" id="tab-entry">
+                        <i class="ph ph-pencil-simple"></i> Weekly Entry
+                    </button>
+                    <button class="tab-button" onclick="switchTab('employee')" id="tab-employee">
+                        <i class="ph ph-user"></i> Employee View
+                    </button>
+                    <button class="tab-button" onclick="switchTab('overview')" id="tab-overview">
+                        <i class="ph ph-chart-bar"></i> Overview
+                    </button>
+                    <button class="tab-button" onclick="switchTab('holidays')" id="tab-holidays">
+                        <i class="ph ph-calendar-x"></i> Holidays
+                    </button>
+                </div>
+
+                <!-- TAB CONTENT: WEEKLY ENTRY -->
+                <div id="content-entry" class="p-6">
+                    <div class="mb-4 flex justify-between items-center">
+                        <h3 class="font-semibold text-slate-800 flex items-center gap-2">
+                            <i class="ph ph-table text-indigo-500"></i> Attendance Entry for Week <span id="currentWeekLabel">1</span>
+                        </h3>
+                        <p class="text-xs text-slate-500">Enter attendance details for each employee</p>
+                    </div>
+
+                    <div class="overflow-x-auto custom-scrollbar">
+                        <table class="w-full text-left border-collapse min-w-[1200px]">
+                            <thead>
+                                <tr class="bg-slate-50 text-xs uppercase tracking-wider text-slate-500 font-semibold" id="attendanceTableHeader">
+                                <th class="p-3 border-b border-slate-200 w-40">Employee</th>
+                                <th class="p-3 border-b border-slate-200 w-28">Mon</th>
+                                <th class="p-3 border-b border-slate-200 w-28">Tue</th>
+                                <th class="p-3 border-b border-slate-200 w-28">Wed</th>
+                                <th class="p-3 border-b border-slate-200 w-28">Thu</th>
+                                <th class="p-3 border-b border-slate-200 w-28">Fri</th>
+                                <th class="p-3 border-b border-slate-200 w-28">Sat</th>
+                                <th class="p-3 border-b border-slate-200 w-28">Sun</th>
+                            </tr>
+                            </thead>
+                            <tbody id="attendanceTableBody" class="text-sm text-slate-700 divide-y divide-slate-100">
+                                <!-- Rows populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="mt-4 p-4 bg-indigo-50 rounded-lg border border-indigo-100">
+                        <h4 class="text-xs font-bold uppercase text-indigo-900 mb-2">Entry Guide</h4>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs text-indigo-700">
+                            <div><span class="font-bold">P</span> - Present</div>
+                            <div><span class="font-bold">L[min]</span> - Late (e.g., L30)</div>
+                            <div><span class="font-bold">PM[min]</span> - Permission Morning (e.g., PM45)</div>
+                            <div><span class="font-bold">PE[min]</span> - Permission Evening (e.g., PE30)</div>
+                            <div><span class="font-bold">Leave-FD</span> - Full Day Leave</div>
+                            <div><span class="font-bold">Leave-FN</span> - Forenoon Leave</div>
+                            <div><span class="font-bold">Leave-AN</span> - Afternoon Leave</div>
+                            <div><span class="font-bold">H</span> - Holiday</div>
+                            <div><span class="font-bold">WO</span> - Week Off</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB CONTENT: EMPLOYEE VIEW -->
+                <div id="content-employee" class="p-6 hidden">
+                    <div class="mb-4">
+                        <label class="block text-sm font-semibold text-slate-700 mb-2">Select Employee</label>
+                        <select id="employeeSelect" onchange="renderEmployeeView()" class="w-full md:w-64 text-sm font-medium text-slate-900 border border-slate-200 rounded px-3 py-2 focus:border-indigo-500 focus:outline-none bg-white">
+                            <!-- Populated by JS -->
+                        </select>
+                    </div>
+
+                    <div id="employeeStatsContainer" class="space-y-6">
+                        <!-- Employee stats populated by JS -->
+                    </div>
+                </div>
+
+                <!-- SECTION: OVERVIEW -->
+                <div id="content-overview" class="p-6 hidden">
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                        <h2 class="text-lg font-bold text-slate-800 mb-4">Attendance Overview - All Employees</h2>
+                        <div id="overviewContainer" class="overflow-x-auto">
+                            <!-- Overview table populated by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB CONTENT: HOLIDAYS -->
+                <div id="content-holidays" class="p-6 hidden">
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <h2 class="text-lg font-bold text-slate-800 mb-4">Manage Holidays</h2>
+                        <p class="text-sm text-slate-600 mb-4">Add holidays that apply to all employees. These will be auto-filled in the attendance table.</p>
+                        
+                        <div class="flex gap-2 mb-4">
+                            <input type="date" id="holidayDate" class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:border-indigo-500 outline-none">
+                            <input type="text" id="holidayName" placeholder="Holiday name..." class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:border-indigo-500 outline-none">
+                            <button onclick="addHoliday()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-indigo-700">Add Holiday</button>
+                        </div>
+
+                        <div id="holidaysList" class="space-y-2">
+                            <!-- Holidays list populated by JS -->
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                        <h2 class="text-lg font-bold text-slate-800 mb-4">Manage Week Offs</h2>
+                        <p class="text-sm text-slate-600 mb-4">Add week off dates that apply to all employees (e.g., company-wide offs).</p>
+                        
+                        <div class="flex gap-2 mb-4">
+                            <input type="date" id="weekOffDate" class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:border-indigo-500 outline-none">
+                            <button onclick="addWeekOff()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-indigo-700">Add Week Off</button>
+                        </div>
+
+                        <div id="weekOffsList" class="space-y-2">
+                            <!-- Week offs list populated by JS -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- ATTENDANCE MODAL -->
+    <div id="attendanceModal" class="fixed inset-0 z-50 hidden opacity-0 pointer-events-none modal">
+        <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="closeAttendanceModal()"></div>
+        <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-indigo-50">
+                <div>
+                    <h3 class="font-bold text-slate-800">Attendance Entry</h3>
+                    <p class="text-xs text-slate-600"><span id="modalEmployeeName" class="font-semibold"></span> - <span id="modalDate"></span></p>
+                </div>
+                <button onclick="closeAttendanceModal()" class="text-slate-400 hover:text-slate-600"><i class="ph ph-x text-lg"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Attendance Type</label>
+                    <select id="attendanceType" onchange="toggleMinutesInput()" class="w-full text-sm font-medium text-slate-900 border border-slate-200 rounded-lg px-3 py-2 focus:border-indigo-500 focus:outline-none bg-white">
+                        <option value="">- Not Set -</option>
+                        <option value="P">P - Present</option>
+                        <option value="L">L - Late</option>
+                        <option value="PM">PM - Permission Morning</option>
+                        <option value="PE">PE - Permission Evening</option>
+                        <option value="Leave">Leave</option>
+                        <option value="H">H - Holiday</option>
+                        <option value="WO">WO - Week Off</option>
+                    </select>
+                </div>
+
+                <div id="minutesContainer" class="hidden">
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Minutes</label>
+                    <input type="number" id="minutesInput" min="0" max="480" placeholder="Enter minutes (e.g., 30)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:border-indigo-500 outline-none">
+                    <p class="text-xs text-slate-500 mt-1">Enter the number of minutes (0-480)</p>
+                </div>
+
+                <div id="combinationContainer" class="hidden">
+                    <label class="flex items-center gap-2 cursor-pointer p-3 bg-amber-50 rounded-lg border border-amber-200">
+                        <input type="checkbox" id="combineWithLeave" onchange="toggleCombinationLeaveType()" class="rounded text-indigo-600 focus:ring-indigo-500 border-slate-300">
+                        <span class="text-sm font-medium text-slate-700">Also add half-day leave</span>
+                    </label>
+                </div>
+
+                <div id="combinationLeaveTypeContainer" class="hidden">
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Half-Day Leave Type</label>
+                    <select id="combinationLeaveType" class="w-full text-sm font-medium text-slate-900 border border-slate-200 rounded-lg px-3 py-2 focus:border-indigo-500 focus:outline-none bg-white">
+                        <option value="FN">Forenoon</option>
+                        <option value="AN">Afternoon</option>
+                    </select>
+                    <p class="text-xs text-slate-500 mt-1">FN = Forenoon (0.5 day), AN = Afternoon (0.5 day)</p>
+                </div>
+
+                <div id="leaveTypeContainer" class="hidden">
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Leave Type</label>
+                    <select id="leaveType" class="w-full text-sm font-medium text-slate-900 border border-slate-200 rounded-lg px-3 py-2 focus:border-indigo-500 focus:outline-none bg-white">
+                        <option value="FD">Full Day</option>
+                        <option value="FN">Forenoon</option>
+                        <option value="AN">Afternoon</option>
+                    </select>
+                    <p class="text-xs text-slate-500 mt-1">FN = Forenoon (0.5 day), AN = Afternoon (0.5 day), FD = Full Day (1 day)</p>
+                </div>
+            </div>
+            <div class="p-4 bg-slate-50 border-t border-slate-100 flex gap-2 justify-end">
+                <button onclick="clearAttendance()" class="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50">Clear</button>
+                <button onclick="saveAttendance()" class="px-5 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 shadow-lg shadow-indigo-200">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SETTINGS MODAL -->
+    <div id="settingsModal" class="fixed inset-0 z-50 hidden opacity-0 pointer-events-none modal">
+        <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="toggleSettingsModal()"></div>
+        <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden">
+            <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                <div>
+                    <h3 class="font-bold text-slate-800">Team Configuration</h3>
+                    <p class="text-xs text-slate-500">Add or remove employees</p>
+                </div>
+                <button onclick="toggleSettingsModal()" class="text-slate-400 hover:text-slate-600"><i class="ph ph-x text-lg"></i></button>
+            </div>
+            <div class="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Employees</label>
+                    <div class="flex gap-2 mb-3">
+                        <input type="text" id="newEmployeeInput" placeholder="Employee name..." class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:border-indigo-500 outline-none">
+                        <button onclick="addEmployee()" class="bg-indigo-600 text-white px-3 py-2 rounded-lg text-sm hover:bg-indigo-700">Add</button>
+                    </div>
+                    <div id="employeesList" class="flex flex-wrap gap-2"></div>
+                </div>
+            </div>
+            <div class="p-4 bg-slate-50 text-right border-t border-slate-100">
+                <button onclick="toggleSettingsModal()" class="px-5 py-2.5 bg-slate-900 text-white rounded-lg text-sm font-medium hover:bg-slate-800 shadow-lg shadow-slate-200">Save & Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // --- 1. APP STATE ---
+        const defaultState = {
+            employees: [],
+            monthYear: new Date().toISOString().slice(0, 7), // YYYY-MM
+            currentWeek: 1,
+            weeks: [], // Array of week objects: { weekNum, startDate, endDate, data: {employeeName: {day: value}} }
+            holidays: [], // Array of {date: 'YYYY-MM-DD', name: 'Holiday Name'}
+            weekOffs: [] // Array of {date: 'YYYY-MM-DD'}
+        };
+
+        let appState = JSON.parse(JSON.stringify(defaultState));
+
+        // --- 2. VIEW MANAGEMENT ---
+        
+        function switchView(view) {
+            // This function is kept for compatibility but redirects to switchTab
+            // Map old view names to tab names
+            const viewToTab = {
+                'dashboard': 'entry',
+                'employee': 'employee',
+                'overview': 'overview',
+                'holidays': 'holidays'
+            };
+            
+            const tabName = viewToTab[view] || 'entry';
+            switchTab(tabName);
+        }
+
+        function startNewMonth() {
+            appState = JSON.parse(JSON.stringify(defaultState));
+            appState.monthYear = new Date().toISOString().slice(0, 7);
+            
+            // Show dashboard view, hide landing view
+            document.getElementById('landingView').classList.add('hidden-view');
+            document.getElementById('dashboardView').classList.remove('hidden-view');
+            
+            initializeMonth();
+            switchTab('entry');
+            setTimeout(toggleSettingsModal, 500);
+        }
+
+        function initializeMonth() {
+            const [year, month] = appState.monthYear.split('-').map(Number);
+            const firstDay = new Date(year, month - 1, 1);
+            const lastDay = new Date(year, month, 0);
+            
+            // Calculate weeks - include all Monday-Sunday weeks that touch this month
+            appState.weeks = [];
+            let weekNum = 1;
+            
+            // Find the Monday on or before the 1st of the month
+            let currentDate = new Date(year, month - 1, 1);
+            const dayOfWeek = currentDate.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+            
+            // Go back to the Monday of the week containing the 1st
+            let daysToGoBack;
+            if (dayOfWeek === 0) {
+                daysToGoBack = 6; // Sunday -> go back to Monday
+            } else if (dayOfWeek === 1) {
+                daysToGoBack = 0; // Already Monday
+            } else {
+                daysToGoBack = dayOfWeek - 1; // Tue-Sat -> go back to Monday
+            }
+            
+            currentDate.setDate(currentDate.getDate() - daysToGoBack);
+            
+            // Helper function to format date as YYYY-MM-DD in local timezone
+            function formatLocalDate(date) {
+                const year = date.getFullYear();
+                const month = String(date.getMonth() + 1).padStart(2, '0');
+                const day = String(date.getDate()).padStart(2, '0');
+                return `${year}-${month}-${day}`;
+            }
+            
+            // Generate weeks until we're past the last day of the month
+            while (currentDate <= lastDay) {
+                const weekStart = new Date(currentDate);
+                const weekEnd = new Date(currentDate);
+                weekEnd.setDate(weekEnd.getDate() + 6); // Monday + 6 = Sunday
+                
+                // Only include this week if it has at least one day in the month
+                if (weekEnd >= firstDay) {
+                    appState.weeks.push({
+                        weekNum: weekNum,
+                        startDate: formatLocalDate(weekStart),
+                        endDate: formatLocalDate(weekEnd),
+                        data: {} // Store by date: { 'YYYY-MM-DD': { employeeName: value } }
+                    });
+                    weekNum++;
+                }
+                
+                // Move to next Monday
+                currentDate.setDate(currentDate.getDate() + 7);
+            }
+            
+            appState.currentWeek = 1;
+            renderDashboard();
+        }
+
+        function renderDashboard() {
+            document.getElementById('monthYearInput').value = appState.monthYear;
+            renderWeekSelector();
+            renderAttendanceTable();
+            renderEmployeesList();
+            renderHolidaysList();
+            renderWeekOffsList();
+        }
+
+        function renderWeekSelector() {
+            const select = document.getElementById('weekSelect');
+            select.innerHTML = appState.weeks.map(w => 
+                `<option value="${w.weekNum}" ${w.weekNum === appState.currentWeek ? 'selected' : ''}>Week ${w.weekNum}</option>`
+            ).join('');
+            
+            const currentWeekData = appState.weeks.find(w => w.weekNum === appState.currentWeek);
+            if (currentWeekData) {
+                const startDate = new Date(currentWeekData.startDate + 'T00:00:00');
+                const endDate = new Date(currentWeekData.endDate + 'T00:00:00');
+                const startDay = startDate.toLocaleDateString('en-US', { weekday: 'short' });
+                const endDay = endDate.toLocaleDateString('en-US', { weekday: 'short' });
+                
+                document.getElementById('weekDateRange').textContent = `${formatDate(currentWeekData.startDate)} (${startDay}) - ${formatDate(currentWeekData.endDate)} (${endDay})`;
+                document.getElementById('currentWeekLabel').textContent = appState.currentWeek;
+            }
+        }
+
+        function formatDate(dateStr) {
+            const date = new Date(dateStr + 'T00:00:00');
+            return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        }
+
+        function updateMonthYear() {
+            appState.monthYear = document.getElementById('monthYearInput').value;
+            initializeMonth();
+        }
+
+        function changeWeek() {
+            appState.currentWeek = parseInt(document.getElementById('weekSelect').value);
+            renderWeekSelector();
+            renderAttendanceTable();
+        }
+
+        // --- 3. ATTENDANCE TABLE ---
+
+        function renderAttendanceTable() {
+            const tbody = document.getElementById('attendanceTableBody');
+            const thead = document.getElementById('attendanceTableHeader');
+            const currentWeekData = appState.weeks.find(w => w.weekNum === appState.currentWeek);
+            
+            if (!currentWeekData) return;
+            
+            tbody.innerHTML = '';
+            
+            if (appState.employees.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-slate-400 text-sm">No employees added. Click "Team Setup" to add employees.</td></tr>`;
+                return;
+            }
+            
+            const [year, month] = appState.monthYear.split('-').map(Number);
+            const weekDates = getWeekDatesInMonth(currentWeekData.startDate, currentWeekData.endDate, year, month);
+            
+            // Update header with dates - calculate actual day of week from date
+            let headerHTML = '<th class="p-3 border-b border-slate-200 w-40">Employee</th>';
+            weekDates.forEach((dateInfo) => {
+                if (dateInfo.date && dateInfo.inMonth) {
+                    const date = new Date(dateInfo.date + 'T00:00:00');
+                    const dayNum = date.getDate();
+                    const dayName = date.toLocaleDateString('en-US', { weekday: 'short' });
+                    headerHTML += `<th class="p-3 border-b border-slate-200 w-28">
+                        <div class="text-xs uppercase">${dayName}</div>
+                        <div class="text-sm font-bold text-slate-700">${dayNum}</div>
+                    </th>`;
+                } else {
+                    headerHTML += `<th class="p-3 border-b border-slate-200 w-28 bg-slate-100">
+                        <div class="text-xs uppercase text-slate-300">-</div>
+                        <div class="text-sm font-bold text-slate-300">-</div>
+                    </th>`;
+                }
+            });
+            thead.innerHTML = headerHTML;
+            
+            // Render employee rows
+            appState.employees.forEach(emp => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-indigo-50/30 transition-colors';
+                
+                let html = `<td class="p-3 font-medium text-slate-900">${emp}</td>`;
+                
+                weekDates.forEach((dateInfo) => {
+                    if (!dateInfo.date || !dateInfo.inMonth) {
+                        // Out of month - disabled cell
+                        html += `<td class="p-2 bg-slate-100">
+                            <div class="w-full text-center text-xs text-slate-300 py-1.5">-</div>
+                        </td>`;
+                    } else {
+                        const dateStr = dateInfo.date;
+                        const isHoliday = appState.holidays.some(h => h.date === dateStr);
+                        const isWeekOff = appState.weekOffs.some(wo => wo.date === dateStr);
+                        const storedValue = currentWeekData.data[dateStr] && currentWeekData.data[dateStr][emp] ? currentWeekData.data[dateStr][emp] : '';
+                        const displayValue = storedValue || (isHoliday ? 'H' : (isWeekOff ? 'WO' : ''));
+                        
+                        const bgColor = (isHoliday && !storedValue) ? 'bg-amber-50' : (isWeekOff && !storedValue) ? 'bg-blue-50' : 'bg-white';
+                        
+                        html += `<td class="p-2">
+                            <button 
+                                onclick="openAttendanceModal('${emp}', '${dateStr}')"
+                                class="w-full text-xs border border-slate-200 rounded px-2 py-1.5 hover:border-indigo-500 focus:border-indigo-500 focus:outline-none ${bgColor} cursor-pointer text-left font-medium ${displayValue ? 'text-slate-900' : 'text-slate-400'}">
+                                ${displayValue || '-'}
+                            </button>
+                        </td>`;
+                    }
+                });
+                
+                tr.innerHTML = html;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function getWeekDatesInMonth(startDate, endDate, year, month) {
+            const dates = [];
+            // Parse the startDate string (YYYY-MM-DD) to create a local date
+            const [startYear, startMonth, startDay] = startDate.split('-').map(Number);
+            const start = new Date(startYear, startMonth - 1, startDay);
+            const monthStart = new Date(year, month - 1, 1);
+            const monthEnd = new Date(year, month, 0);
+            
+            // Generate all 7 days (Mon-Sun) starting from week start
+            const current = new Date(start);
+            for (let i = 0; i < 7; i++) {
+                // Format date as YYYY-MM-DD using local date values
+                const y = current.getFullYear();
+                const m = String(current.getMonth() + 1).padStart(2, '0');
+                const d = String(current.getDate()).padStart(2, '0');
+                const dateStr = `${y}-${m}-${d}`;
+                
+                // Check if date is within the selected month
+                const inMonth = current >= monthStart && current <= monthEnd;
+                
+                dates.push({
+                    date: dateStr,
+                    inMonth: inMonth
+                });
+                
+                current.setDate(current.getDate() + 1);
+            }
+            
+            return dates;
+        }
+
+        function updateAttendanceByDate(employee, dateStr, value) {
+            const currentWeekData = appState.weeks.find(w => w.weekNum === appState.currentWeek);
+            if (currentWeekData) {
+                if (!currentWeekData.data[dateStr]) {
+                    currentWeekData.data[dateStr] = {};
+                }
+                if (value && value.trim()) {
+                    currentWeekData.data[dateStr][employee] = value.trim();
+                } else {
+                    delete currentWeekData.data[dateStr][employee];
+                }
+            }
+            renderAttendanceTable();
+        }
+
+        // --- ATTENDANCE MODAL ---
+        let currentModalEmployee = '';
+        let currentModalDate = '';
+
+        function openAttendanceModal(employee, dateStr) {
+            currentModalEmployee = employee;
+            currentModalDate = dateStr;
+            
+            const currentWeekData = appState.weeks.find(w => w.weekNum === appState.currentWeek);
+            const currentValue = (currentWeekData.data[dateStr] && currentWeekData.data[dateStr][employee]) || '';
+            
+            // Parse current value - handle combinations like L30+Leave-FN
+            let type = '';
+            let minutes = '';
+            let leaveType = '';
+            let hasCombination = false;
+            
+            if (currentValue.includes('+')) {
+                // Combination entry
+                hasCombination = true;
+                const parts = currentValue.split('+');
+                const firstPart = parts[0];
+                const secondPart = parts[1];
+                
+                // Parse first part (Late or Permission)
+                if (firstPart.startsWith('PM')) {
+                    type = 'PM';
+                    minutes = firstPart.substring(2) || '';
+                } else if (firstPart.startsWith('PE')) {
+                    type = 'PE';
+                    minutes = firstPart.substring(2) || '';
+                } else if (firstPart.startsWith('L')) {
+                    type = 'L';
+                    minutes = firstPart.substring(1) || '';
+                }
+                
+                // Parse second part (Leave)
+                if (secondPart && secondPart.startsWith('Leave-')) {
+                    leaveType = secondPart.substring(6);
+                    document.getElementById('combineWithLeave').checked = true;
+                    document.getElementById('combinationLeaveType').value = leaveType;
+                }
+            } else {
+                // Single entry - IMPORTANT: Check Leave- before L to avoid false match
+                if (currentValue.startsWith('Leave-')) {
+                    type = 'Leave';
+                    leaveType = currentValue.substring(6);
+                    document.getElementById('leaveType').value = leaveType;
+                } else if (currentValue.startsWith('PM')) {
+                    type = 'PM';
+                    minutes = currentValue.substring(2) || '';
+                } else if (currentValue.startsWith('PE')) {
+                    type = 'PE';
+                    minutes = currentValue.substring(2) || '';
+                } else if (currentValue.startsWith('L')) {
+                    type = 'L';
+                    minutes = currentValue.substring(1) || '';
+                } else {
+                    type = currentValue;
+                }
+            }
+            
+            document.getElementById('attendanceType').value = type;
+            document.getElementById('minutesInput').value = minutes;
+            
+            // Show/hide minutes and leave type inputs
+            toggleMinutesInput();
+            
+            // Show combination leave type if combination is checked
+            if (hasCombination) {
+                toggleCombinationLeaveType();
+            }
+            
+            const date = new Date(dateStr + 'T00:00:00');
+            document.getElementById('modalEmployeeName').textContent = employee;
+            document.getElementById('modalDate').textContent = date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+            
+            const modal = document.getElementById('attendanceModal');
+            modal.classList.remove('hidden');
+            setTimeout(() => { 
+                modal.classList.remove('opacity-0', 'pointer-events-none'); 
+                document.body.classList.add('modal-active'); 
+            }, 10);
+        }
+
+        function closeAttendanceModal() {
+            const modal = document.getElementById('attendanceModal');
+            modal.classList.add('opacity-0', 'pointer-events-none');
+            document.body.classList.remove('modal-active');
+            setTimeout(() => { modal.classList.add('hidden'); }, 250);
+        }
+
+        function toggleMinutesInput() {
+            const type = document.getElementById('attendanceType').value;
+            const minutesContainer = document.getElementById('minutesContainer');
+            const leaveTypeContainer = document.getElementById('leaveTypeContainer');
+            const combinationContainer = document.getElementById('combinationContainer');
+            const combinationLeaveTypeContainer = document.getElementById('combinationLeaveTypeContainer');
+            
+            if (type === 'L' || type === 'PM' || type === 'PE') {
+                minutesContainer.classList.remove('hidden');
+                leaveTypeContainer.classList.add('hidden');
+                if (combinationContainer) combinationContainer.classList.remove('hidden');
+                // Reset combination checkbox and hide leave type
+                document.getElementById('combineWithLeave').checked = false;
+                if (combinationLeaveTypeContainer) combinationLeaveTypeContainer.classList.add('hidden');
+            } else if (type === 'Leave') {
+                minutesContainer.classList.add('hidden');
+                leaveTypeContainer.classList.remove('hidden');
+                if (combinationContainer) combinationContainer.classList.add('hidden');
+                if (combinationLeaveTypeContainer) combinationLeaveTypeContainer.classList.add('hidden');
+            } else {
+                minutesContainer.classList.add('hidden');
+                leaveTypeContainer.classList.add('hidden');
+                if (combinationContainer) combinationContainer.classList.add('hidden');
+                if (combinationLeaveTypeContainer) combinationLeaveTypeContainer.classList.add('hidden');
+            }
+        }
+
+        function toggleCombinationLeaveType() {
+            const combineChecked = document.getElementById('combineWithLeave').checked;
+            const combinationLeaveTypeContainer = document.getElementById('combinationLeaveTypeContainer');
+            
+            if (combineChecked) {
+                combinationLeaveTypeContainer.classList.remove('hidden');
+            } else {
+                combinationLeaveTypeContainer.classList.add('hidden');
+            }
+        }
+
+        function saveAttendance() {
+            const type = document.getElementById('attendanceType').value;
+            const combineWithLeave = document.getElementById('combineWithLeave') ? document.getElementById('combineWithLeave').checked : false;
+            let finalValue = '';
+            
+            if (type === 'L' || type === 'PM' || type === 'PE') {
+                const minutes = document.getElementById('minutesInput').value.trim();
+                if (minutes) {
+                    finalValue = type + minutes;
+                } else {
+                    finalValue = type;
+                }
+                
+                // Add half-day leave if checked
+                if (combineWithLeave) {
+                    const leaveType = document.getElementById('combinationLeaveType').value;
+                    if (leaveType === 'FN' || leaveType === 'AN') {
+                        finalValue += '+Leave-' + leaveType;
+                    }
+                }
+            } else if (type === 'Leave') {
+                const leaveType = document.getElementById('leaveType').value;
+                finalValue = 'Leave-' + leaveType;
+            } else {
+                finalValue = type;
+            }
+            
+            updateAttendanceByDate(currentModalEmployee, currentModalDate, finalValue);
+            closeAttendanceModal();
+        }
+
+        function clearAttendance() {
+            updateAttendanceByDate(currentModalEmployee, currentModalDate, '');
+            closeAttendanceModal();
+        }
+
+        // --- 4. EMPLOYEE MANAGEMENT ---
+
+        function renderEmployeesList() {
+            const container = document.getElementById('employeesList');
+            container.innerHTML = appState.employees.map((emp, index) => 
+                `<span class="bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-2 border border-indigo-100">
+                    ${emp} 
+                    <button onclick="removeEmployee(${index})" class="hover:text-rose-500 font-bold px-1">×</button>
+                </span>`
+            ).join('');
+            
+            const select = document.getElementById('employeeSelect');
+            select.innerHTML = appState.employees.length > 0 
+                ? appState.employees.map(e => `<option value="${e}">${e}</option>`).join('')
+                : `<option value="">No employees</option>`;
+        }
+
+        function addEmployee() {
+            const input = document.getElementById('newEmployeeInput');
+            const name = input.value.trim();
+            if (name && !appState.employees.includes(name)) {
+                appState.employees.push(name);
+                input.value = '';
+                renderEmployeesList();
+                renderAttendanceTable();
+            }
+        }
+
+        function removeEmployee(index) {
+            if (confirm(`Remove "${appState.employees[index]}"?`)) {
+                const empName = appState.employees[index];
+                appState.employees.splice(index, 1);
+                
+                // Remove from all week data (date-based structure)
+                appState.weeks.forEach(week => {
+                    Object.keys(week.data).forEach(dateKey => {
+                        if (week.data[dateKey][empName]) {
+                            delete week.data[dateKey][empName];
+                        }
+                    });
+                });
+                
+                renderEmployeesList();
+                renderAttendanceTable();
+            }
+        }
+
+        // --- 5. EMPLOYEE VIEW ---
+
+        function renderEmployeeView() {
+            const empName = document.getElementById('employeeSelect').value;
+            const container = document.getElementById('employeeStatsContainer');
+            
+            if (!empName) {
+                container.innerHTML = '<p class="text-slate-400 text-sm">Select an employee to view details</p>';
+                return;
+            }
+            
+            // Calculate stats
+            let totalPresent = 0, totalLate = 0, totalLeave = 0, totalPermission = 0;
+            let lateMinutes = 0, permissionMinutes = 0;
+            
+            // Count holidays and week offs from global lists (same for all employees)
+            const totalHolidays = appState.holidays.length;
+            const totalWeekOffs = appState.weekOffs.length;
+            
+            const weekDetails = [];
+            
+            appState.weeks.forEach(week => {
+                let weekPresent = 0, weekLate = 0, weekLeave = 0, weekPermission = 0;
+                
+                // Iterate through all dates in this week's data
+                Object.keys(week.data).forEach(dateKey => {
+                    const empData = week.data[dateKey];
+                    if (empData && empData[empName]) {
+                        const value = empData[empName].toUpperCase().trim();
+                        
+                        // Handle combination entries (e.g., L30+Leave-FN)
+                        if (value.includes('+')) {
+                            const parts = value.split('+');
+                            parts.forEach(part => {
+                                if (part.startsWith('LEAVE-')) {
+                                    const leaveType = part.substring(6);
+                                    if (leaveType === 'FD') {
+                                        totalLeave += 1;
+                                        weekLeave += 1;
+                                    } else {
+                                        totalLeave += 0.5;
+                                        weekLeave += 0.5;
+                                    }
+                                } else if (part.startsWith('L')) {
+                                    totalLate++;
+                                    weekLate++;
+                                    const mins = parseInt(part.substring(1)) || 0;
+                                    lateMinutes += mins;
+                                } else if (part.startsWith('PM')) {
+                                    totalPermission++;
+                                    weekPermission++;
+                                    const mins = parseInt(part.substring(2)) || 0;
+                                    permissionMinutes += mins;
+                                } else if (part.startsWith('PE')) {
+                                    totalPermission++;
+                                    weekPermission++;
+                                    const mins = parseInt(part.substring(2)) || 0;
+                                    permissionMinutes += mins;
+                                }
+                            });
+                        } else if (value === 'P') {
+                            totalPresent++;
+                            weekPresent++;
+                        } else if (value.startsWith('LEAVE-')) {
+                            const leaveType = value.substring(6);
+                            if (leaveType === 'FD') {
+                                totalLeave += 1;
+                                weekLeave += 1;
+                            } else {
+                                totalLeave += 0.5;
+                                weekLeave += 0.5;
+                            }
+                        } else if (value.startsWith('PM')) {
+                            totalPermission++;
+                            weekPermission++;
+                            const mins = parseInt(value.substring(2)) || 0;
+                            permissionMinutes += mins;
+                        } else if (value.startsWith('PE')) {
+                            totalPermission++;
+                            weekPermission++;
+                            const mins = parseInt(value.substring(2)) || 0;
+                            permissionMinutes += mins;
+                        } else if (value.startsWith('L')) {
+                            totalLate++;
+                            weekLate++;
+                            const mins = parseInt(value.substring(1)) || 0;
+                            lateMinutes += mins;
+                        }
+                        // Note: H and WO are not counted here as they're consolidated from global arrays
+                    }
+                });
+                
+                weekDetails.push({
+                    weekNum: week.weekNum,
+                    dateRange: `${formatDate(week.startDate)} - ${formatDate(week.endDate)}`,
+                    present: weekPresent,
+                    late: weekLate,
+                    leave: weekLeave,
+                    permission: weekPermission
+                });
+            });
+            
+            container.innerHTML = `
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
+                    <div class="stat-card">
+                        <div class="text-2xl font-bold text-emerald-600">${totalPresent}</div>
+                        <div class="text-xs text-slate-500 uppercase font-semibold mt-1">Present Days</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="text-2xl font-bold text-amber-600">${totalLate}</div>
+                        <div class="text-xs text-slate-500 uppercase font-semibold mt-1">Late (${lateMinutes} min)</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="text-2xl font-bold text-rose-600">${totalLeave}</div>
+                        <div class="text-xs text-slate-500 uppercase font-semibold mt-1">Leave Days</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="text-2xl font-bold text-indigo-600">${totalPermission}</div>
+                        <div class="text-xs text-slate-500 uppercase font-semibold mt-1">Permission (${permissionMinutes} min)</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="text-2xl font-bold text-orange-600">${totalHolidays}</div>
+                        <div class="text-xs text-slate-500 uppercase font-semibold mt-1">Holidays</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="text-2xl font-bold text-blue-600">${totalWeekOffs}</div>
+                        <div class="text-xs text-slate-500 uppercase font-semibold mt-1">Week Offs</div>
+                    </div>
+                </div>
+                
+                <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
+                    <div class="bg-slate-50 px-4 py-3 border-b border-slate-200">
+                        <h4 class="font-semibold text-slate-800 text-sm">Week-wise Breakdown</h4>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead>
+                                <tr class="bg-slate-50 text-xs uppercase text-slate-500">
+                                    <th class="p-3 text-left">Week</th>
+                                    <th class="p-3 text-left">Date Range</th>
+                                    <th class="p-3 text-center">Present</th>
+                                    <th class="p-3 text-center">Late</th>
+                                    <th class="p-3 text-center">Leave</th>
+                                    <th class="p-3 text-center">Permission</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                ${weekDetails.map(w => `
+                                    <tr class="hover:bg-slate-50">
+                                        <td class="p-3 font-medium">Week ${w.weekNum}</td>
+                                        <td class="p-3 text-slate-600">${w.dateRange}</td>
+                                        <td class="p-3 text-center text-emerald-600 font-medium">${w.present}</td>
+                                        <td class="p-3 text-center text-amber-600 font-medium">${w.late}</td>
+                                        <td class="p-3 text-center text-rose-600 font-medium">${w.leave}</td>
+                                        <td class="p-3 text-center text-indigo-600 font-medium">${w.permission}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- 6. HOLIDAYS ---
+
+        function renderHolidaysList() {
+            const container = document.getElementById('holidaysList');
+            
+            if (appState.holidays.length === 0) {
+                container.innerHTML = '<p class="text-slate-400 text-sm text-center py-4">No holidays added for this month</p>';
+                return;
+            }
+            
+            appState.holidays.sort((a, b) => a.date.localeCompare(b.date));
+            
+            container.innerHTML = appState.holidays.map((h, index) => `
+                <div class="flex items-center justify-between p-3 bg-amber-50 rounded-lg border border-amber-200">
+                    <div>
+                        <div class="font-medium text-slate-900">${h.name}</div>
+                        <div class="text-xs text-slate-500">${formatDate(h.date)}</div>
+                    </div>
+                    <button onclick="removeHoliday(${index})" class="text-slate-400 hover:text-rose-500">
+                        <i class="ph ph-trash text-lg"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function addHoliday() {
+            const dateInput = document.getElementById('holidayDate');
+            const nameInput = document.getElementById('holidayName');
+            
+            const date = dateInput.value;
+            const name = nameInput.value.trim();
+            
+            if (!date || !name) {
+                alert('Please enter both date and holiday name');
+                return;
+            }
+            
+            // Check if date is in current month
+            if (!date.startsWith(appState.monthYear)) {
+                alert('Holiday date must be in the current month');
+                return;
+            }
+            
+            if (appState.holidays.some(h => h.date === date)) {
+                alert('Holiday already exists for this date');
+                return;
+            }
+            
+            appState.holidays.push({ date, name });
+            dateInput.value = '';
+            nameInput.value = '';
+            
+            renderHolidaysList();
+            renderAttendanceTable();
+        }
+
+        function removeHoliday(index) {
+            if (confirm('Remove this holiday?')) {
+                appState.holidays.splice(index, 1);
+                renderHolidaysList();
+                renderAttendanceTable();
+            }
+        }
+
+        // --- WEEK OFF MANAGEMENT ---
+
+        function renderWeekOffsList() {
+            const container = document.getElementById('weekOffsList');
+            if (!container) return;
+            
+            if (appState.weekOffs.length === 0) {
+                container.innerHTML = '<p class="text-slate-400 text-sm">No week offs added yet.</p>';
+                return;
+            }
+            
+            container.innerHTML = appState.weekOffs.map((wo, index) => `
+                <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-200">
+                    <div class="flex items-center gap-3">
+                        <i class="ph ph-calendar-x text-slate-500 text-xl"></i>
+                        <div class="text-sm font-medium text-slate-700">${formatDate(wo.date)}</div>
+                    </div>
+                    <button onclick="removeWeekOff(${index})" class="text-slate-400 hover:text-rose-500">
+                        <i class="ph ph-trash text-lg"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function addWeekOff() {
+            const dateInput = document.getElementById('weekOffDate');
+            const date = dateInput.value;
+            
+            if (!date) {
+                alert('Please select a date');
+                return;
+            }
+            
+            // Check if date is in current month
+            const [year, month] = appState.monthYear.split('-').map(Number);
+            const selectedDate = new Date(date + 'T00:00:00');
+            const monthStart = new Date(year, month - 1, 1);
+            const monthEnd = new Date(year, month, 0);
+            
+            if (selectedDate < monthStart || selectedDate > monthEnd) {
+                alert('Week off date must be within the selected month');
+                return;
+            }
+            
+            // Check if already exists
+            if (appState.weekOffs.some(wo => wo.date === date)) {
+                alert('This date is already marked as week off');
+                return;
+            }
+            
+            appState.weekOffs.push({ date });
+            dateInput.value = '';
+            renderWeekOffsList();
+            renderAttendanceTable();
+        }
+
+        function removeWeekOff(index) {
+            if (confirm('Remove this week off?')) {
+                appState.weekOffs.splice(index, 1);
+                renderWeekOffsList();
+                renderAttendanceTable();
+            }
+        }
+
+        // --- OVERVIEW REPORT ---
+
+        function renderOverview() {
+            const container = document.getElementById('overviewContainer');
+            
+            if (appState.employees.length === 0) {
+                container.innerHTML = '<p class="text-slate-400 text-sm">No employees added yet.</p>';
+                return;
+            }
+            
+            // Calculate stats for all employees
+            const employeeStats = appState.employees.map(emp => {
+                let present = 0, late = 0, leave = 0, permission = 0;
+                let lateMinutes = 0, permissionMinutes = 0;
+                
+                // Count holidays and week offs from the global lists (same for all employees)
+                const holidays = appState.holidays.length;
+                const weekOffs = appState.weekOffs.length;
+                
+                appState.weeks.forEach(week => {
+                    Object.keys(week.data).forEach(dateKey => {
+                        if (week.data[dateKey][emp]) {
+                            const value = week.data[dateKey][emp].toUpperCase().trim();
+                            
+                            if (value.includes('+')) {
+                                const parts = value.split('+');
+                                parts.forEach(part => {
+                                    if (part.startsWith('LEAVE-')) {
+                                        const leaveType = part.substring(6);
+                                        leave += (leaveType === 'FD') ? 1 : 0.5;
+                                    } else if (part.startsWith('L')) {
+                                        late++;
+                                        const mins = parseInt(part.substring(1)) || 0;
+                                        lateMinutes += mins;
+                                    } else if (part.startsWith('PM') || part.startsWith('PE')) {
+                                        permission++;
+                                        const mins = parseInt(part.substring(2)) || 0;
+                                        permissionMinutes += mins;
+                                    }
+                                });
+                            } else if (value === 'P') {
+                                present++;
+                            } else if (value.startsWith('LEAVE-')) {
+                                const leaveType = value.substring(6);
+                                leave += (leaveType === 'FD') ? 1 : 0.5;
+                            } else if (value.startsWith('PM')) {
+                                permission++;
+                                const mins = parseInt(value.substring(2)) || 0;
+                                permissionMinutes += mins;
+                            } else if (value.startsWith('PE')) {
+                                permission++;
+                                const mins = parseInt(value.substring(2)) || 0;
+                                permissionMinutes += mins;
+                            } else if (value.startsWith('L')) {
+                                late++;
+                                const mins = parseInt(value.substring(1)) || 0;
+                                lateMinutes += mins;
+                            }
+                            // Note: H and WO are not counted here as they're consolidated from global arrays
+                        }
+                    });
+                });
+                
+                return { emp, present, late, leave, permission, holidays, weekOffs, lateMinutes, permissionMinutes };
+            });
+            
+            // Render table
+            let html = `
+                <table class="w-full text-sm">
+                    <thead class="bg-slate-50">
+                        <tr class="text-left">
+                            <th class="p-3 border-b border-slate-200 font-bold text-slate-700">Employee</th>
+                            <th class="p-3 border-b border-slate-200 font-bold text-slate-700 text-center">Present</th>
+                            <th class="p-3 border-b border-slate-200 font-bold text-slate-700 text-center">Late</th>
+                            <th class="p-3 border-b border-slate-200 font-bold text-slate-700 text-center">Leave</th>
+                            <th class="p-3 border-b border-slate-200 font-bold text-slate-700 text-center">Permission</th>
+                            <th class="p-3 border-b border-slate-200 font-bold text-slate-700 text-center">Holidays</th>
+                            <th class="p-3 border-b border-slate-200 font-bold text-slate-700 text-center">Week Offs</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+            `;
+            
+            employeeStats.forEach(stat => {
+                html += `
+                    <tr class="hover:bg-indigo-50/30">
+                        <td class="p-3 font-medium text-slate-900">${stat.emp}</td>
+                        <td class="p-3 text-center text-slate-700">${stat.present}</td>
+                        <td class="p-3 text-center text-slate-700">${stat.late}${stat.lateMinutes > 0 ? ` <span class="text-xs text-slate-500">(${stat.lateMinutes}m)</span>` : ''}</td>
+                        <td class="p-3 text-center text-slate-700">${stat.leave}</td>
+                        <td class="p-3 text-center text-slate-700">${stat.permission}${stat.permissionMinutes > 0 ? ` <span class="text-xs text-slate-500">(${stat.permissionMinutes}m)</span>` : ''}</td>
+                        <td class="p-3 text-center text-slate-700">${stat.holidays}</td>
+                        <td class="p-3 text-center text-slate-700">${stat.weekOffs}</td>
+                    </tr>
+                `;
+            });
+            
+            html += `
+                    </tbody>
+                </table>
+            `;
+            
+            container.innerHTML = html;
+        }
+
+        // --- 7. TAB SWITCHING ---
+
+        function switchTab(tabName) {
+            ['entry', 'employee', 'overview', 'holidays'].forEach(tab => {
+                document.getElementById(`tab-${tab}`).classList.remove('active');
+                document.getElementById(`content-${tab}`).classList.add('hidden');
+            });
+            
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+            document.getElementById(`content-${tabName}`).classList.remove('hidden');
+            
+            if (tabName === 'employee') {
+                renderEmployeeView();
+            } else if (tabName === 'overview') {
+                renderOverview();
+            }
+        }
+
+        // --- 8. EXPORT ---
+
+        function downloadReport() {
+            const [year, month] = appState.monthYear.split('-');
+            const monthName = new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            
+            let markdown = `# 📅 Attendance Report - ${monthName}\n\n`;
+            markdown += `**Generated:** ${new Date().toLocaleDateString()}\n\n`;
+            
+            // Holidays Section
+            markdown += `## Holidays\n\n`;
+            if (appState.holidays.length > 0) {
+                appState.holidays.forEach(h => {
+                    markdown += `- **${formatDate(h.date)}**: ${h.name}\n`;
+                });
+            } else {
+                markdown += `No holidays recorded.\n`;
+            }
+            markdown += `\n`;
+            
+            // Week Offs Section
+            markdown += `## Week Offs\n\n`;
+            if (appState.weekOffs.length > 0) {
+                appState.weekOffs.forEach(wo => {
+                    markdown += `- ${formatDate(wo.date)}\n`;
+                });
+            } else {
+                markdown += `No week offs recorded.\n`;
+            }
+            markdown += `\n`;
+            
+            // Week-wise Attendance
+            appState.weeks.forEach(week => {
+                markdown += `## Week ${week.weekNum} (${formatDate(week.startDate)} - ${formatDate(week.endDate)})\n\n`;
+                
+                // Get all dates for this week
+                const weekDates = getWeekDatesInMonth(week.startDate, week.endDate, parseInt(year), parseInt(month));
+                const validDates = weekDates.filter(d => d.inMonth).map(d => d.date);
+                
+                markdown += `| Employee | `;
+                validDates.forEach(dateStr => {
+                    const date = new Date(dateStr + 'T00:00:00');
+                    markdown += `${date.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' })} | `;
+                });
+                markdown += `\n`;
+                
+                markdown += `| :--- | `;
+                validDates.forEach(() => markdown += `:---: | `);
+                markdown += `\n`;
+                
+                appState.employees.forEach(emp => {
+                    markdown += `| **${emp}** | `;
+                    validDates.forEach(dateStr => {
+                        const value = (week.data[dateStr] && week.data[dateStr][emp]) ? week.data[dateStr][emp] : '-';
+                        markdown += `${value} | `;
+                    });
+                    markdown += `\n`;
+                });
+                
+                markdown += `\n`;
+            });
+            
+            // Summary Statistics
+            markdown += `## Summary Statistics\n\n`;
+            markdown += `| Employee | Present | Late | Leave | Permission |\n`;
+            markdown += `| :--- | :---: | :---: | :---: | :---: |\n`;
+            
+            appState.employees.forEach(emp => {
+                let present = 0, late = 0, leave = 0, permission = 0;
+                
+                appState.weeks.forEach(week => {
+                    Object.keys(week.data).forEach(dateKey => {
+                        if (week.data[dateKey][emp]) {
+                            const value = week.data[dateKey][emp].toUpperCase().trim();
+                            
+                            // Handle combinations
+                            if (value.includes('+')) {
+                                const parts = value.split('+');
+                                parts.forEach(part => {
+                                    if (part.startsWith('LEAVE-')) {
+                                        const leaveType = part.substring(6);
+                                        leave += (leaveType === 'FD') ? 1 : 0.5;
+                                    } else if (part.startsWith('L')) late++;
+                                    else if (part.startsWith('PM') || part.startsWith('PE')) permission++;
+                                });
+                            } else if (value === 'P') {
+                                present++;
+                            } else if (value.startsWith('LEAVE-')) {
+                                const leaveType = value.substring(6);
+                                leave += (leaveType === 'FD') ? 1 : 0.5;
+                            } else if (value.startsWith('PM') || value.startsWith('PE')) {
+                                permission++;
+                            } else if (value.startsWith('L')) {
+                                late++;
+                            }
+                        }
+                    });
+                });
+                
+                markdown += `| **${emp}** | ${present} | ${late} | ${leave} | ${permission} |\n`;
+            });
+            
+            // Config Data
+            const configJson = JSON.stringify({
+                employees: appState.employees,
+                monthYear: appState.monthYear,
+                weeks: appState.weeks,
+                holidays: appState.holidays,
+                weekOffs: appState.weekOffs
+            }, null, 2);
+            
+            markdown += `\n<!-- ATTENDANCE_CONFIG_START\n${configJson}\nATTENDANCE_CONFIG_END -->\n`;
+            
+            const blob = new Blob([markdown], { type: 'text/markdown' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Attendance_Report_${appState.monthYear}.md`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        // --- 9. IMPORT ---
+
+        function handleFileImport(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                try {
+                    parseMarkdownReport(text);
+                    
+                    // Show dashboard view, hide landing view
+                    document.getElementById('landingView').classList.add('hidden-view');
+                    document.getElementById('dashboardView').classList.remove('hidden-view');
+                    
+                    switchTab('entry');
+                    renderDashboard();
+                    alert("Report imported successfully!");
+                } catch(err) {
+                    alert("Error parsing file: " + err.message);
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function parseMarkdownReport(mdText) {
+            const configMatch = mdText.match(/<!-- ATTENDANCE_CONFIG_START([\s\S]*?)ATTENDANCE_CONFIG_END -->/);
+            
+            if (configMatch && configMatch[1]) {
+                try {
+                    const loadedConfig = JSON.parse(configMatch[1].trim());
+                    
+                    if (loadedConfig.employees) appState.employees = loadedConfig.employees;
+                    if (loadedConfig.monthYear) appState.monthYear = loadedConfig.monthYear;
+                    if (loadedConfig.weeks) appState.weeks = loadedConfig.weeks;
+                    if (loadedConfig.holidays) appState.holidays = loadedConfig.holidays;
+                    if (loadedConfig.weekOffs) appState.weekOffs = loadedConfig.weekOffs;
+                    
+                    appState.currentWeek = 1;
+                } catch(e) {
+                    console.error("Config parse error", e);
+                    throw new Error("Invalid report format");
+                }
+            } else {
+                throw new Error("No configuration data found in report");
+            }
+        }
+
+        // --- 10. MODAL ---
+
+        function toggleSettingsModal() {
+            const modal = document.getElementById('settingsModal');
+            const body = document.body;
+            if (modal.classList.contains('hidden')) {
+                modal.classList.remove('hidden');
+                setTimeout(() => { 
+                    modal.classList.remove('opacity-0', 'pointer-events-none'); 
+                    body.classList.add('modal-active'); 
+                }, 10);
+            } else {
+                modal.classList.add('opacity-0', 'pointer-events-none');
+                body.classList.remove('modal-active');
+                setTimeout(() => { 
+                    modal.classList.add('hidden');
+                    // Re-render dashboard after modal closes
+                    renderDashboard();
+                }, 250);
+            }
+        }
+
+        function confirmExit() {
+            if(confirm("Return to Start Screen? Unsaved changes will be lost.")) {
+                window.location.reload();
+            }
+        }
+
+    </script>
+</body>
+</html>
